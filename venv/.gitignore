@@ -1,0 +1,38 @@
+# Environnement virtuel
+venv/
+.env/
+.venv/
+
+# Fichiers Python compilés
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Fichiers de logs et temporaires
+*.log
+*.pot
+*.tmp
+*.swp
+*.swo
+
+# Caches
+.cache/
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Jupyter
+.ipynb_checkpoints
+
+# Outils / IDE
+.vscode/
+.idea/
+*.iml
+
+# Distribution / build
+build/
+dist/
+*.egg-info/
+.eggs/
