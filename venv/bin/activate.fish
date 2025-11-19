@@ -33,7 +33,7 @@ end
 # Unset irrelevant variables.
 deactivate nondestructive
 
-set -gx VIRTUAL_ENV /home/dylan/INFO/BUT3/R5.A.06/pythonCut/venv
+set -gx VIRTUAL_ENV '/home/esteban/Documents/3ème année/pythonCut/pythoncut/venv'
 
 set -gx _OLD_VIRTUAL_PATH $PATH
 set -gx PATH "$VIRTUAL_ENV/"bin $PATH

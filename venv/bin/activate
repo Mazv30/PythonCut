@@ -39,10 +39,10 @@ deactivate nondestructive
 if [ "${OSTYPE:-}" = "cygwin" ] || [ "${OSTYPE:-}" = "msys" ] ; then
     # transform D:\path\to\venv to /d/path/to/venv on MSYS
     # and to /cygdrive/d/path/to/venv on Cygwin
-    export VIRTUAL_ENV=$(cygpath /home/dylan/INFO/BUT3/R5.A.06/pythonCut/venv)
+    export VIRTUAL_ENV=$(cygpath '/home/esteban/Documents/3ème année/pythonCut/pythoncut/venv')
 else
     # use the path as-is
-    export VIRTUAL_ENV=/home/dylan/INFO/BUT3/R5.A.06/pythonCut/venv
+    export VIRTUAL_ENV='/home/esteban/Documents/3ème année/pythonCut/pythoncut/venv'
 fi
 
 _OLD_VIRTUAL_PATH="$PATH"

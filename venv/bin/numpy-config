@@ -1,4 +1,6 @@
-#!/home/dylan/INFO/BUT3/R5.A.06/pythonCut/venv/bin/python3
+#!/bin/sh
+'''exec' "/home/esteban/Documents/3ème année/pythonCut/pythoncut/venv/bin/python3" "$0" "$@"
+' '''
 # -*- coding: utf-8 -*-
 import re
 import sys
