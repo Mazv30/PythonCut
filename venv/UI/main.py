@@ -7,14 +7,12 @@ from datetime import datetime
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QPushButton, QSlider, QFileDialog, QMessageBox,
-    QFrame, QSizePolicy, QScrollArea, QSplitter, QStatusBar
+    QFrame, QSizePolicy, QScrollArea, QSplitter, QStatusBar, QProgressDialog
 )
 from PyQt6.QtCore import Qt, QTimer, QRect, pyqtSignal, QPoint
 from PyQt6.QtGui import QImage, QColor, QFont, QPainter, QPen, QBrush, QPolygon, QCursor, QAction
 
-# ==========================================
 # WIDGET D'AFFICHAGE VIDÉO
-# ==========================================
 class VideoFrame(QWidget):
     def __init__(self):
         super().__init__()
@@ -39,7 +37,6 @@ class VideoFrame(QWidget):
             widget_w, widget_h = self.width(), self.height()
             frame_h, frame_w = self.current_frame.shape[:2]
             
-            # Ratio conservé
             scale = min(widget_w / frame_w, widget_h / frame_h)
             new_w, new_h = int(frame_w * scale), int(frame_h * scale)
             x, y = (widget_w - new_w) // 2, (widget_h - new_h) // 2
@@ -47,12 +44,8 @@ class VideoFrame(QWidget):
             q_image = QImage(self.current_frame.data, frame_w, frame_h, 3 * frame_w, QImage.Format.Format_RGB888)
             painter.drawImage(QRect(x, y, new_w, new_h), q_image)
         else:
-            # Écran noir si pas d'image
             painter.fillRect(self.rect(), QColor("#000000"))
 
-# ==========================================
-# WIDGET TIMELINE (ANTI-COLLISION)
-# ==========================================
 class TimelineWidget(QWidget):
     position_changed = pyqtSignal(int)
     selection_changed = pyqtSignal(str)
@@ -73,13 +66,11 @@ class TimelineWidget(QWidget):
         self.header_height = 30
         self.track_height = 70
         
-        # Variables Drag & Drop
         self.is_dragging = False
         self.drag_start_x = 0
         self.drag_offset_ms = 0
         self.dragging_clip = None
         
-        # Limites de déplacement (Collision)
         self.drag_min_limit = 0
         self.drag_max_limit = float('inf')
 
@@ -97,9 +88,7 @@ class TimelineWidget(QWidget):
         duration_sec = max(10, (max_end / 1000) + 5)
         self.total_duration = int(duration_sec * 1000)
         
-        # Ajuster la largeur du widget pour le scroll
         width = int(duration_sec * self.pixels_per_second)
-        # On s'assure que le widget est au moins aussi large que la fenêtre
         parent_width = self.parent().width() if self.parent() else 800
         self.setFixedSize(max(parent_width, width), self.height())
 
@@ -117,10 +106,8 @@ class TimelineWidget(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
-        # 1. Fond
         painter.fillRect(self.rect(), QColor("#1e1e1e"))
 
-        # 2. Règle temporelle
         painter.fillRect(0, 0, self.width(), self.header_height, QColor("#2d2d2d"))
         painter.setPen(QColor("#888888"))
         
@@ -133,10 +120,8 @@ class TimelineWidget(QWidget):
             else:
                 painter.drawLine(x, self.header_height - 8, x, self.header_height)
 
-        # 3. Clips
         track_y = self.header_height + 15
         
-        # On dessine les clips
         for clip in self.clips:
             x = self.ms_to_px(clip.start_time)
             w = self.ms_to_px(clip.get_duration())
@@ -155,21 +140,18 @@ class TimelineWidget(QWidget):
             painter.setPen(QPen(border_color, 1))
             painter.drawRoundedRect(rect, 4, 4)
 
-            # Nom du clip + Infos
             painter.setPen(QColor("#ffffff"))
             font = painter.font()
             font.setBold(True)
             painter.setFont(font)
             painter.drawText(rect.adjusted(5, 5, -5, 0), Qt.AlignmentFlag.AlignLeft, clip.name)
             
-            # Durée
             font.setBold(False)
             font.setPointSize(8)
             painter.setFont(font)
             dur_txt = f"{clip.get_duration()/1000:.1f}s"
             painter.drawText(rect.adjusted(5, 20, -5, 0), Qt.AlignmentFlag.AlignLeft, dur_txt)
 
-        # 4. Tête de lecture
         cursor_x = self.ms_to_px(self.cursor_position)
         painter.setPen(QPen(QColor("#ff4444"), 1))
         painter.drawLine(cursor_x, 0, cursor_x, self.height())
@@ -181,19 +163,16 @@ class TimelineWidget(QWidget):
     def mousePressEvent(self, event):
         pos_ms = self.px_to_ms(event.pos().x())
         
-        # Zone des clips
         track_y_start = self.header_height + 15
         track_y_end = track_y_start + self.track_height
         in_track_zone = track_y_start <= event.pos().y() <= track_y_end
         
-        # Clic Header -> Seek
         if event.pos().y() <= self.header_height:
             self.cursor_position = max(0, pos_ms)
             self.position_changed.emit(self.cursor_position)
             self.update()
             return
 
-        # Clic Track -> Select / Drag
         clicked_clip = None
         if in_track_zone:
             for clip in self.clips:
@@ -210,31 +189,25 @@ class TimelineWidget(QWidget):
                 self.dragging_clip = clicked_clip
                 self.drag_offset_ms = pos_ms - clicked_clip.start_time
                 
-                # === CALCUL DES LIMITES DE COLLISION ===
-                # On trie les clips par temps pour trouver les voisins
                 sorted_clips = sorted(self.clips, key=lambda c: c.start_time)
                 idx = sorted_clips.index(clicked_clip)
                 
-                # Voisin de gauche (Limite min)
                 if idx > 0:
                     prev_clip = sorted_clips[idx - 1]
                     self.drag_min_limit = prev_clip.start_time + prev_clip.get_duration()
                 else:
-                    self.drag_min_limit = 0 # Début de la timeline
+                    self.drag_min_limit = 0 
                 
-                # Voisin de droite (Limite max)
                 if idx < len(sorted_clips) - 1:
                     next_clip = sorted_clips[idx + 1]
-                    # Le clip ne peut pas aller plus loin que : début du suivant - sa propre durée
                     self.drag_max_limit = next_clip.start_time - clicked_clip.get_duration()
                 else:
-                    self.drag_max_limit = float('inf') # Pas de limite à droite
+                    self.drag_max_limit = float('inf') 
 
                 self.setCursor(Qt.CursorShape.ClosedHandCursor)
         else:
             self.selected_clip_id = None
             self.selection_changed.emit("")
-            # Seek si on clique dans le vide
             self.cursor_position = max(0, pos_ms)
             self.position_changed.emit(self.cursor_position)
         
@@ -244,10 +217,8 @@ class TimelineWidget(QWidget):
         pos_ms = self.px_to_ms(event.pos().x())
         
         if self.is_dragging and self.dragging_clip:
-            # Position théorique
             raw_start = pos_ms - self.drag_offset_ms
             
-            # Application des limites (Anti-Overlap)
             new_start = max(self.drag_min_limit, min(self.drag_max_limit, raw_start))
             
             self.dragging_clip.start_time = int(new_start)
@@ -255,7 +226,6 @@ class TimelineWidget(QWidget):
             self.update()
             return
 
-        # Hover effect
         track_y_start = self.header_height + 15
         track_y_end = track_y_start + self.track_height
         in_track_zone = track_y_start <= event.pos().y() <= track_y_end
@@ -281,9 +251,6 @@ class TimelineWidget(QWidget):
         
         self.update()
 
-# ==========================================
-# LOGIQUE MÉTIER
-# ==========================================
 class VideoClip:
     def __init__(self, source_path, start_time=0):
         self.id = str(uuid.uuid4())
@@ -347,9 +314,6 @@ class VideoClip:
             k = int(self.effects['blur'] * 2) | 1 
             frame[:] = cv2.GaussianBlur(frame, (k, k), 0)
 
-# ==========================================
-# APPLICATION PRINCIPALE
-# ==========================================
 class VideoEditorApp(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -379,13 +343,12 @@ class VideoEditorApp(QMainWindow):
         self.last_playback_time = None
         
         self.setup_ui()
-        self.setup_menu_bar() # MENU RESTAURÉ
+        self.setup_menu_bar() 
         self.render_preview()
 
     def setup_menu_bar(self):
         menubar = self.menuBar()
         
-        # Menu Fichier
         file_menu = menubar.addMenu("Fichier")
         
         new_act = QAction("Nouveau Projet", self)
@@ -412,7 +375,6 @@ class VideoEditorApp(QMainWindow):
         quit_act.triggered.connect(self.close)
         file_menu.addAction(quit_act)
         
-        # Menu Aide
         help_menu = menubar.addMenu("Aide")
         about_act = QAction("À propos", self)
         about_act.triggered.connect(lambda: QMessageBox.about(self, "À propos", "PythonCut Video Editor v1.0"))
@@ -426,10 +388,8 @@ class VideoEditorApp(QMainWindow):
         
         main_splitter = QSplitter(Qt.Orientation.Vertical)
         
-        # HAUT: Preview + Properties
         top_splitter = QSplitter(Qt.Orientation.Horizontal)
         
-        # Preview
         preview_container = QWidget()
         preview_layout = QVBoxLayout(preview_container)
         self.video_frame = VideoFrame()
@@ -445,13 +405,11 @@ class VideoEditorApp(QMainWindow):
         preview_layout.addLayout(transport)
         top_splitter.addWidget(preview_container)
         
-        # Props
         props_container = self.setup_properties_panel()
         top_splitter.addWidget(props_container)
         top_splitter.setStretchFactor(0, 3)
         main_splitter.addWidget(top_splitter)
         
-        # BAS: Timeline
         bottom_container = QWidget()
         bottom_layout = QVBoxLayout(bottom_container)
         
@@ -548,7 +506,6 @@ class VideoEditorApp(QMainWindow):
         if not paths: return
         
         for p in paths:
-            # Trouver le dernier temps de fin pour ne pas superposer
             max_end = 0
             for c in self.timeline_clips:
                 end = c.start_time + c.get_duration()
@@ -585,15 +542,12 @@ class VideoEditorApp(QMainWindow):
             self.status_bar.showMessage("Trop près du bord pour couper")
             return
 
-        # Création partie droite
         new_c = VideoClip(target.source_path)
         new_c.in_point = split_pt
         new_c.out_point = target.out_point
         new_c.effects = target.effects.copy()
-        # IMPORTANT: Décaler le nouveau clip pour qu'il soit juste après
         new_c.start_time = self.playback_position 
         
-        # Mettre à jour partie gauche
         target.out_point = split_pt
         
         self.timeline_clips.append(new_c)
@@ -618,7 +572,6 @@ class VideoEditorApp(QMainWindow):
             self.render_preview()
 
     def on_clip_moved(self):
-        # Recalculer si nécessaire (ex: pour le rendu)
         self.render_preview()
 
     def refresh_props(self):
@@ -649,7 +602,6 @@ class VideoEditorApp(QMainWindow):
             self.video_frame.set_frame(None)
             return
         
-        # Trouver le clip visible (Single Track logic: un seul clip à la fois)
         visible = None
         for c in self.timeline_clips:
             if c.start_time <= self.playback_position < c.start_time + c.get_duration():
@@ -685,7 +637,6 @@ class VideoEditorApp(QMainWindow):
             self.update_timecode()
             self.render_preview()
             
-            # Auto-scroll
             cpx = self.timeline_widget.ms_to_px(self.playback_position)
             sb = self.scroll_area.horizontalScrollBar()
             vw = self.scroll_area.viewport().width()
@@ -700,47 +651,76 @@ class VideoEditorApp(QMainWindow):
         self.timecode_label.setText(f"{h:02d}:{m:02d}:{s:02d}")
 
     def export_video(self):
-        if not self.timeline_clips: return
-        path, _ = QFileDialog.getSaveFileName(self, "Exporter", "projet.mp4", "MP4 (*.mp4)")
+        if not self.timeline_clips:
+            QMessageBox.warning(self, "Erreur", "Aucun clip à exporter!")
+            return
+            
+        path, _ = QFileDialog.getSaveFileName(self, "Exporter", "projet.avi", "AVI (*.avi)")
         if not path: return
         
-        self.status_bar.showMessage("Exportation en cours...")
-        QApplication.processEvents()
-        
-        # Paramètres d'export
         width, height = 1920, 1080
         fps = 30
-        fourcc = cv2.VideoWriter_fourcc(*'mp4v')
+        fourcc = cv2.VideoWriter_fourcc(*'XVID')
         out = cv2.VideoWriter(path, fourcc, fps, (width, height))
         
+        if not out.isOpened():
+            QMessageBox.critical(self, "Erreur", "Impossible de créer le fichier vidéo!")
+            return
+        
         total_dur = self.timeline_widget.total_duration
+        if total_dur <= 0:
+            QMessageBox.warning(self, "Erreur", "Timeline vide!")
+            out.release()
+            return
+            
+        progress = QProgressDialog("Export en cours...", "Annuler", 0, 100, self)
+        progress.setWindowModality(Qt.WindowModality.WindowModal)
+        progress.setAutoClose(True)
+        progress.setAutoReset(True)
+        
         t = 0
         step = 1000/fps
+        frame_count = 0
         
-        # Boucle de rendu
-        while t < total_dur:
-            # Trouver clip actif
-            active = None
-            for c in self.timeline_clips:
-                if c.start_time <= t < c.start_time + c.get_duration():
-                    active = c
-                    break
-            
-            frame = None
-            if active:
-                frame = active.get_frame_at(t - active.start_time)
-            
-            if frame is not None:
-                frame = cv2.resize(frame, (width, height))
-            else:
-                frame = np.zeros((height, width, 3), np.uint8)
+        try:
+            while t < total_dur:
+                percent = int((t / total_dur) * 100)
+                progress.setValue(percent)
                 
-            out.write(frame)
-            t += step
-            
-        out.release()
+                if progress.wasCanceled():
+                    break
+                
+                active = None
+                for c in self.timeline_clips:
+                    if c.start_time <= t < c.start_time + c.get_duration():
+                        active = c
+                        break
+                
+                frame = None
+                if active:
+                    frame = active.get_frame_at(t - active.start_time)
+                
+                if frame is not None:
+                    frame = cv2.resize(frame, (width, height))
+                else:
+                    frame = np.zeros((height, width, 3), np.uint8)
+                    
+                out.write(frame)
+                frame_count += 1
+                t += step
+                
+                if frame_count % 10 == 0:
+                    QApplication.processEvents()
+                    
+        except Exception as e:
+            QMessageBox.critical(self, "Erreur", f"Erreur pendant l'export: {str(e)}")
+        finally:
+            out.release()
+            progress.setValue(100)
+        
         self.status_bar.showMessage(f"Export terminé: {path}")
-        QMessageBox.information(self, "Succès", "Vidéo exportée !")
+        QMessageBox.information(self, "Succès", f"Vidéo exportée!\n{frame_count} frames écrits")
+
 
     def closeEvent(self, e):
         for c in self.timeline_clips: c.release_capture()
